@@ -1,73 +1,65 @@
-#include "../apps.h"
+// Launcher: the "MINI OS MAIN MENU" list. It is app 0 in the registry and
+// builds its menu from the registry, so new apps appear automatically.
 #include "../../drivers/display.h"
-#include "../../drivers/input.h"
+#include "../../kernel/kernel.h"
+#include "../apps.h"
 
-static const char NAME_0[] PROGMEM = "Calculator";
-static const char NAME_1[] PROGMEM = "Clock";
-static const char NAME_2[] PROGMEM = "Stopwatch";
-static const char NAME_3[] PROGMEM = "Notes";
-static const char NAME_4[] PROGMEM = "Flappy Bird";
-static const char* const MENU_ITEMS[] PROGMEM = {NAME_0, NAME_1, NAME_2, NAME_3, NAME_4};
-
-static const uint8_t MENU_COUNT = 5;
 static const uint8_t VISIBLE_ROWS = 4;
 
-static int cursor = 0;
-static int topRow = 0;
+static int8_t cursor = 0;  // position in the visible (non-hidden) list
+static int8_t topRow = 0;
 
-AppId currentApp = APP_NONE;
+static uint8_t visibleCount() {
+  AppManager& apps = kernel::apps();
+  uint8_t n = 0;
+  for (uint8_t id = 0; id < apps.count(); id++)
+    if (!apps.isHidden(id)) n++;
+  return n;
+}
 
-// App initialization flags: switching apps does not reset their state.
-static bool initialized[6];
-
-static void open(AppId id, void (*enter)()) {
-  currentApp = id;
-  if (!initialized[id]) {
-    enter();
-    initialized[id] = true;
+// App id of the n-th visible entry.
+static uint8_t appIdAt(uint8_t n) {
+  AppManager& apps = kernel::apps();
+  for (uint8_t id = 0; id < apps.count(); id++) {
+    if (apps.isHidden(id)) continue;
+    if (n == 0) return id;
+    n--;
   }
+  return AppManager::NO_APP;
 }
 
-void exitToMenu() {
-  currentApp = APP_NONE;
-  backEvent = false;
-  selectEvent = false;
-}
-
-void runMenu() {
-  int step = input_readEncoderStep();
+static void onInput(InputEvent ev) {
+  int8_t count = (int8_t)visibleCount();
+  int8_t step = inputStep(ev);
 
   if (step != 0) {
     cursor += step;
-    if (cursor < 0) cursor = MENU_COUNT - 1;
-    if (cursor >= MENU_COUNT) cursor = 0;
+    if (cursor < 0) cursor = count - 1;
+    if (cursor >= count) cursor = 0;
     if (cursor < topRow) topRow = cursor;
     if (cursor >= topRow + VISIBLE_ROWS) topRow = cursor - VISIBLE_ROWS + 1;
+  } else if (ev == INPUT_SELECT) {
+    kernel::launch(appIdAt((uint8_t)cursor));
   }
-
-  if (selectEvent) {
-    selectEvent = false;
-    if (cursor == 0) open(APP_CALC, calcEnter);
-    else if (cursor == 1) open(APP_CLOCK, clockEnter);
-    else if (cursor == 2) open(APP_STOPWATCH, stopwatchEnter);
-    else if (cursor == 3) open(APP_NOTES, notesEnter);
-    else if (cursor == 4) open(APP_GAME, gameEnter);
-  }
-
-  backEvent = false;
-
-  u8g2.firstPage();
-  do {
-    display_header(F("MINI OS MAIN MENU"));
-
-    for (uint8_t row = 0; row < VISIBLE_ROWS; row++) {
-      int idx = topRow + row;
-      if (idx >= MENU_COUNT) break;
-
-      char item[25];
-      snprintf_P(item, sizeof(item), PSTR("%d. %S"), idx + 1,
-                 (const char*)pgm_read_ptr(&MENU_ITEMS[idx]));
-      display_row(24 + row * 16, item, idx == cursor);
-    }
-  } while (u8g2.nextPage());
 }
+
+static void onRender() {
+  display_header(F("MINI OS MAIN MENU"));
+
+  uint8_t count = visibleCount();
+  for (uint8_t row = 0; row < VISIBLE_ROWS; row++) {
+    uint8_t idx = topRow + row;
+    if (idx >= count) break;
+
+    char item[25];
+    snprintf_P(item, sizeof(item), PSTR("%d. %S"), idx + 1,
+               kernel::apps().name(appIdAt(idx)));
+    display_row(24 + row * 16, item, idx == cursor);
+  }
+}
+
+static const char NAME[] OS_FLASH = "Launcher";
+
+const AppDescriptor APP_LAUNCHER OS_FLASH = {
+    NAME, nullptr, nullptr, nullptr, onInput, onRender, nullptr, 0, APP_FLAG_HIDDEN,
+};

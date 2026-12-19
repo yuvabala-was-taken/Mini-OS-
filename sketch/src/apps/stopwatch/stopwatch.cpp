@@ -1,66 +1,61 @@
-#include "../apps.h"
+// Stopwatch: SELECT starts/pauses; rotating while paused resets to zero.
+// Elapsed time is computed from millis() timestamps, so it keeps counting
+// while another app is in the foreground, without any background task.
+#include <Arduino.h>
+
 #include "../../drivers/display.h"
-#include "../../drivers/input.h"
+#include "../../kernel/kernel.h"
+#include "../apps.h"
+#include "stopwatch_logic.h"
 
-// Uses millis(), so it keeps counting while another app is visible.
-static unsigned long stopwatchStartedAt = 0;
-static unsigned long stopwatchElapsedBeforePause = 0;
-static bool stopwatchRunning = false;
+static Stopwatch sw;
+static uint32_t shownElapsed = 0;  // snapshot drawn by onRender
 
-void stopwatchEnter() {
-  stopwatchStartedAt = millis();
-  stopwatchElapsedBeforePause = 0;
-  stopwatchRunning = false;
+static void snapshot() {
+  shownElapsed = stopwatch_elapsed(sw, millis());
 }
 
-static unsigned long stopwatchElapsed() {
-  if (stopwatchRunning) return stopwatchElapsedBeforePause + (millis() - stopwatchStartedAt);
-  return stopwatchElapsedBeforePause;
+static void onInit() {
+  stopwatch_reset(sw, millis());
 }
 
-void runStopwatch() {
-  int step = input_readEncoderStep();
+static void onStart() {
+  snapshot();
+}
 
-  if (selectEvent) {
-    selectEvent = false;
-    if (stopwatchRunning) {
-      stopwatchElapsedBeforePause += millis() - stopwatchStartedAt;
-      stopwatchRunning = false;
-    } else {
-      stopwatchStartedAt = millis();
-      stopwatchRunning = true;
-    }
-  }
+// While running, redraw every update (20 per second) to animate the
+// hundredths; while paused nothing changes, so nothing is redrawn.
+static void onUpdate(uint32_t now) {
+  if (!sw.running) return;
+  shownElapsed = stopwatch_elapsed(sw, now);
+  kernel::requestRender();
+}
 
-  if (step != 0 && !stopwatchRunning) {
-    stopwatchElapsedBeforePause = 0;
-    stopwatchStartedAt = millis();
-  }
+static void onInput(InputEvent ev) {
+  uint32_t now = millis();
+  if (ev == INPUT_SELECT) stopwatch_toggle(sw, now);
+  else if (inputStep(ev) != 0 && !sw.running) stopwatch_reset(sw, now);
+  snapshot();
+}
 
-  if (backEvent) {
-    exitToMenu();
-    return;
-  }
-
-  unsigned long elapsed = stopwatchElapsed();
-  unsigned long totalSeconds = elapsed / 1000UL;
-  unsigned int minutes = (totalSeconds / 60UL) % 100;
-  unsigned int seconds = totalSeconds % 60UL;
-  unsigned int centiseconds = (elapsed % 1000UL) / 10UL;
-
+static void onRender() {
+  StopwatchFields f = stopwatch_fields(shownElapsed);
   char timeText[16];
-  snprintf_P(timeText, sizeof(timeText), PSTR("%02u:%02u.%02u"), minutes, seconds, centiseconds);
+  snprintf_P(timeText, sizeof(timeText), PSTR("%02u:%02u.%02u"), f.minutes, f.seconds, f.centis);
 
-  u8g2.firstPage();
-  do {
-    display_header(F("STOPWATCH"));
-    u8g2.setFont(u8g2_font_ncenB18_tr);
-    u8g2.drawStr(10, 40, timeText);
-    u8g2.setFont(u8g2_font_6x10_tr);
-    if (stopwatchRunning) display_text(2, 62, F("RUNNING"));
-    else display_text(2, 62, F("PAUSED"));
-    display_text(2, 76, F("SELECT: start/pause"));
-    display_text(2, 88, F("Rotate when paused: reset"));
-    display_text(2, 100, F("Hold: BACK"));
-  } while (u8g2.nextPage());
+  display_header(F("STOPWATCH"));
+  u8g2.setFont(u8g2_font_ncenB18_tr);
+  u8g2.drawStr(10, 40, timeText);
+  u8g2.setFont(u8g2_font_6x10_tr);
+  if (sw.running) display_text(2, 62, F("RUNNING"));
+  else display_text(2, 62, F("PAUSED"));
+  display_text(2, 76, F("SELECT: start/pause"));
+  display_text(2, 88, F("Rotate when paused: reset"));
+  display_text(2, 100, F("Hold: BACK"));
 }
+
+static const char NAME[] OS_FLASH = "Stopwatch";
+
+const AppDescriptor APP_STOPWATCH OS_FLASH = {
+    NAME, onInit, onStart, onUpdate, onInput, onRender, nullptr, 50, APP_FLAG_NONE,
+};
