@@ -79,13 +79,14 @@ Everything above the `KernelHal` line has no Arduino dependency. Details:
 ### Kernel
 
 `kernel::begin()` initialises the scheduler and the app registry, registers
-three **essential** tasks and launches the launcher. `loop()` then just calls
-`kernel::runOnce()`.
+three **essential** tasks (input, app, display) and launches the launcher.
+`setup()` in `sketch.ino` then adds two background tasks (heartbeat,
+memwatch), and `loop()` just calls `kernel::runOnce()`.
 
 | Task      | Period     | Job                                                     |
 |-----------|-----------:|---------------------------------------------------------|
 | input     | 5 ms       | poll the encoder/button, route events to the app        |
-| app       | per app    | call the foreground app's `onUpdate`                    |
+| app       | per app    | call the foreground app's `onUpdate` (250 ms if none)   |
 | display   | 10 ms      | draw a frame if one was requested                       |
 | heartbeat | 500 ms     | blink D13 (background, suspendable)                     |
 | memwatch  | 1000 ms    | sample SRAM figures (background, suspendable)           |
@@ -168,10 +169,11 @@ Runtime SRAM figures on the Memory page are labelled `~` because they are
 estimates. *Static* is exact (link-time .data + .bss). *Free now* is the
 heap-to-stack gap when it was sampled. *Stack peak* comes from painting free
 RAM with a pattern before `main()` and scanning for the deepest overwrite.
-It is a lower bound, not an exact peak. See `src/drivers/sysmem.h`.
+It is a lower bound, not an exact peak. See `sketch/src/drivers/sysmem.h`.
 
-Compile-time switches in `sketch/src/config.h`:
-`MINIOS_ENABLE_SYSMON`, `MINIOS_ENABLE_HEARTBEAT`, `MINIOS_TASK_CAPACITY`.
+Compile-time switches: `MINIOS_ENABLE_SYSMON` and `MINIOS_ENABLE_HEARTBEAT`
+in `sketch/src/config.h` (both on by default), and `MINIOS_TASK_CAPACITY`
+in `sketch/src/kernel/task.h` (default 8 tasks).
 
 ## Building
 
@@ -242,8 +244,8 @@ summary.
        NAME, nullptr, nullptr, nullptr, onInput, onRender, nullptr, 0, APP_FLAG_NONE,
    };
    ```
-2. Declare it in `src/apps/apps.h`: `extern const AppDescriptor APP_HELLO;`
-3. Add `&APP_HELLO,` to `APP_TABLE` in `src/apps/registry.cpp`.
+2. Declare it in `sketch/src/apps/apps.h`: `extern const AppDescriptor APP_HELLO;`
+3. Add `&APP_HELLO,` to `APP_TABLE` in `sketch/src/apps/registry.cpp`.
 
 It appears in the launcher automatically. Put logic you want to unit-test in a
 `hello_logic.h` with no Arduino includes, as the other apps do. Watch the
