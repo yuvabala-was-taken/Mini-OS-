@@ -68,5 +68,5 @@ restarts.
 - [ ] Rapid clicking/rotating never freezes the UI.
 
 ## Wokwi
-- [ ] Web editor: the bundle from `python tools/make_wokwi_bundle.py` builds and runs.
-- [ ] VS Code: `wokwi.toml` + `diagram.json` start the simulation from the arduino-cli build.
+- [ ] Open the standalone bundle from `make wokwi` in VS Code and start the simulator.
+- [ ] VS Code: `wokwi.toml` + `diagram.json` start the simulation from the AVR build.

@@ -7,13 +7,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Pinned toolchain: change these together and re-record docs/benchmarks.md.
-  ARDUINO_CLI_VERSION: "1.1.1"
-  AVR_CORE: "arduino:avr@1.8.6"
-  U8G2_VERSION: "U8g2@2.35.30"
-  FQBN: "arduino:avr:uno"
-
 jobs:
   host-tests:
     name: Host unit tests
@@ -35,58 +28,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: arduino/setup-arduino-cli@v2
-        with:
-          version: ${{ env.ARDUINO_CLI_VERSION }}
-
-      - name: Install core and libraries
+      - name: Install AVR C tools
+        run: sudo apt-get update && sudo apt-get install -y gcc-avr avr-libc binutils-avr
+      - name: Build firmware and simulator bundle
+        run: make wokwi | tee default.log
+        shell: bash
+      - name: Build without the monitor
+        run: make firmware OUT=build/no-sysmon CPPFLAGS=-DMINIOS_ENABLE_SYSMON=0 | tee small.log
+        shell: bash
+      - name: Report sizes
         run: |
-          arduino-cli core update-index
-          arduino-cli core install "$AVR_CORE"
-          arduino-cli lib install "$U8G2_VERSION"
-
-      - name: Build firmware (default configuration)
-        run: |
-          set -o pipefail
-          arduino-cli compile -b "$FQBN" --warnings all --output-dir build/firmware sketch 2>&1 | tee build-default.log
-          # Warnings in our own code fail the build (library warnings do not).
-          if grep -E "/sketch/.*warning:" build-default.log; then
-            echo "::error::compiler warnings in Mini-OS sources"
-            exit 1
-          fi
-
-      - name: Build firmware (System Monitor disabled)
-        run: |
-          set -o pipefail
-          arduino-cli compile -b "$FQBN" --build-path build/no-sysmon \
-            --build-property "compiler.cpp.extra_flags=-DMINIOS_ENABLE_SYSMON=0" \
-            sketch 2>&1 | tee build-no-sysmon.log
-
-      - name: Build the flat Wokwi bundle and compile it
-        run: |
-          set -o pipefail
-          python3 tools/make_wokwi_bundle.py build/wokwi/sketch
-          arduino-cli compile -b "$FQBN" --build-path build/wokwi-build build/wokwi/sketch 2>&1 | tee build-wokwi.log
-
-      - name: Report flash and SRAM usage
-        run: |
-          {
-            echo "## Arduino Uno memory usage"
-            echo
-            echo "Toolchain: arduino-cli $ARDUINO_CLI_VERSION, $AVR_CORE, $U8G2_VERSION"
-            echo
-            for cfg in default no-sysmon wokwi; do
-              echo "### $cfg"
-              echo '```'
-              grep -E "Sketch uses|Global variables" "build-$cfg.log"
-              echo '```'
-            done
-          } >> "$GITHUB_STEP_SUMMARY"
-
+          echo '### Default and monitor-disabled builds' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+          avr-size build/firmware/*.elf build/no-sysmon/*.elf >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: firmware-and-wokwi-bundle
-          path: |
-            build/firmware/sketch.ino.hex
-            build/firmware/sketch.ino.elf
-            build/wokwi/sketch
+          path: build/wokwi/

@@ -26,9 +26,13 @@
 // 128x128), so it must only draw: no state changes, no input handling.
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include <stdint.h>
 
-enum InputEvent : uint8_t {
+typedef uint8_t InputEvent;
+enum {
   INPUT_NONE,
   INPUT_LEFT,    // encoder turned one detent counter-clockwise
   INPUT_RIGHT,   // encoder turned one detent clockwise
@@ -36,25 +40,26 @@ enum InputEvent : uint8_t {
   INPUT_BACK,    // long press; handled by the kernel (return to launcher)
 };
 
-enum AppFlags : uint8_t {
+typedef uint8_t AppFlags;
+enum {
   APP_FLAG_NONE = 0,
   APP_FLAG_HIDDEN = 1 << 0,  // not listed in the launcher (the launcher itself)
 };
 
-struct AppDescriptor {
+typedef struct {
   const char* name;  // flash string
-  void (*onInit)();
-  void (*onStart)();
+  void (*onInit)(void);
+  void (*onStart)(void);
   void (*onUpdate)(uint32_t nowMs);
   void (*onInput)(InputEvent ev);
-  void (*onRender)();
-  void (*onExit)();
+  void (*onRender)(void);
+  void (*onExit)(void);
   uint16_t updatePeriodMs;
   uint8_t flags;
-};
+} AppDescriptor;
 
 // Turns an encoder event into -1 / 0 / +1 for apps that only care about
 // direction (most of them).
-inline int8_t inputStep(InputEvent ev) {
+static inline int8_t inputStep(InputEvent ev) {
   return ev == INPUT_RIGHT ? 1 : (ev == INPUT_LEFT ? -1 : 0);
 }

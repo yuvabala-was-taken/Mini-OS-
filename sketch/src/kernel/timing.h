@@ -15,15 +15,16 @@
 // Header-only and free of Arduino includes so it can be unit-tested.
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include <stdint.h>
 
-namespace timing {
-
-inline uint32_t elapsed(uint32_t now, uint32_t since) {
+static inline uint32_t timing_elapsed(uint32_t now, uint32_t since) {
   return now - since;
 }
 
-inline bool reached(uint32_t now, uint32_t deadline) {
+static inline bool timing_reached(uint32_t now, uint32_t deadline) {
   return (int32_t)(now - deadline) >= 0;
 }
 
@@ -37,10 +38,8 @@ inline bool reached(uint32_t now, uint32_t deadline) {
 // (it missed one or more whole periods), the missed runs are skipped and the
 // grid is re-anchored at now + period. Replaying missed runs back to back
 // would starve every other task, which is worse for a UI than a skipped tick.
-inline uint32_t nextDeadline(uint32_t deadline, uint32_t period, uint32_t now) {
+static inline uint32_t timing_nextDeadline(uint32_t deadline, uint32_t period, uint32_t now) {
   uint32_t next = deadline + period;
-  if (reached(now, next)) next = now + period;
+  if (timing_reached(now, next)) next = now + period;
   return next;
 }
-
-}  // namespace timing

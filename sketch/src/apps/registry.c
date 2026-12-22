@@ -1,6 +1,6 @@
 #include "apps.h"
 
-// Index 0 must be the launcher (kernel::LAUNCHER_APP). The order of the
+// Index 0 must be the launcher (LAUNCHER_APP). The order of the
 // remaining entries is the order of the launcher menu.
 const AppDescriptor* const APP_TABLE[] OS_FLASH = {
     &APP_LAUNCHER,

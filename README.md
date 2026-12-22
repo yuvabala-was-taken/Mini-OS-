@@ -1,7 +1,7 @@
 # Mini-OS
 
 A small operating system for the **Arduino Uno**, with a cooperative
-multitasking kernel written from scratch, a round-robin task scheduler, an
+multitasking C kernel written from scratch, a round-robin task scheduler, an
 application framework and a built-in System Monitor / task manager, all in
 2 KB of SRAM.
 
@@ -29,7 +29,7 @@ Bird and System Monitor.
 * **Hardware-independent core.** The kernel, scheduler and framework compile
   on a PC; 103 host unit tests run on simulated time.
 * **Leaner than the original.** It has more free SRAM than the original
-  single-file sketch (881 vs 665 bytes), even with the kernel added.
+  single-file sketch (1200 vs 665 bytes), even with the kernel added.
 
 ## Hardware
 
@@ -78,10 +78,10 @@ Everything above the `KernelHal` line has no Arduino dependency. Details:
 
 ### Kernel
 
-`kernel::begin()` initialises the scheduler and the app registry, registers
+`kernel_begin()` initialises the scheduler and the app registry, registers
 three **essential** tasks (input, app, display) and launches the launcher.
-`setup()` in `sketch.ino` then adds two background tasks (heartbeat,
-memwatch), and `loop()` just calls `kernel::runOnce()`.
+`main()` in `main.c` then adds two background tasks (heartbeat,
+memwatch), and the main loop just calls `kernel_runOnce()`.
 
 | Task      | Period     | Job                                                     |
 |-----------|-----------:|---------------------------------------------------------|
@@ -115,8 +115,8 @@ state table, deadline rules and statistics precision:
 ### Why cooperative, not preemptive?
 
 A preemptive kernel needs a separate stack for each task and locking around
-shared data. On a chip with 2 KB of SRAM, where U8g2, the I2C buffers and
-the apps already take over 1 KB, per-task stacks do not fit. Cooperative
+shared data. On a chip with 2 KB of SRAM, where U8g2, the kernel and
+the apps use 848 bytes, per-task stacks do not fit. Cooperative
 tasks share one stack, cannot interrupt each other, and give a deterministic
 schedule that can be unit-tested.
 
@@ -157,10 +157,10 @@ exit.
 | Build                         | Flash            | Static SRAM | Free for stack |
 |-------------------------------|-----------------:|------------:|---------------:|
 | Original sketch               | 22096 B (68%)    | 1383 B      | 665 B          |
-| **Mini-OS kernel (default)**  | **29428 B (91%)**| **1167 B**  | **881 B**      |
-| Without System Monitor        | 26466 B (82%)    | 1144 B      | 904 B          |
+| **Mini-OS kernel (default)**  | **27024 B (84%)**| **848 B**  | **1200 B**      |
+| Without System Monitor        | 23926 B (74%)    | 841 B      | 1207 B          |
 
-Measured with avr-gcc 7.3.0 (core 1.8.6) and U8g2 2.35.30; full table in
+Measured with avr-gcc 7.3.0 and U8g2 2.35.30; full table in
 [docs/benchmarks.md](docs/benchmarks.md). Rules followed throughout: no
 heap allocation, no `String`, all constant text in flash, fixed-size
 tables, U8g2 in page mode (a 2 KB frame buffer cannot fit).
@@ -177,53 +177,36 @@ in `sketch/src/kernel/task.h` (default 8 tasks).
 
 ## Building
 
-### Arduino IDE
-Open `sketch/sketch.ino`. Install **U8g2** from the Library Manager. Select
-*Arduino Uno* and upload. The IDE compiles `sketch/src/` automatically.
+Use GNU Make in a POSIX shell with a host C11 compiler. Firmware builds
+also need avr-gcc, avr-libc, AVR binutils, curl, sha256sum, unzip and awk.
+The first build downloads U8g2 2.35.30, checks its SHA-256 digest and
+extracts only its C library. The firmware runs directly on the ATmega328P.
 
-### arduino-cli
-```sh
-arduino-cli core install arduino:avr@1.8.6
-arduino-cli lib install "U8g2@2.35.30"
-arduino-cli compile -b arduino:avr:uno --output-dir build/firmware sketch
-arduino-cli upload  -b arduino:avr:uno -p <PORT> sketch
-```
+~~~sh
+make test
+make test SANITIZE=1  # requires AddressSanitizer and UBSan
+make firmware
+make firmware OUT=build/no-sysmon CPPFLAGS=-DMINIOS_ENABLE_SYSMON=0
+make wokwi
+~~~
 
-## Running in Wokwi
+To upload to an Uno with avrdude, substitute the board's serial port.
 
-**Web editor (wokwi.com).** The editor needs a flat folder of files:
-```sh
-python tools/make_wokwi_bundle.py        # writes build/wokwi/
-```
-Create a new Arduino Uno project and replace its files with **all** files from
-`build/wokwi/` (`sketch.ino`, the `.h`/`.cpp` files, `diagram.json`,
-`libraries.txt`). Press play. CI also uploads this folder as an artifact.
+~~~sh
+avrdude -p m328p -c arduino -P COM3 -b 115200 -D -U flash:w:build/firmware/minios.hex:i
+~~~
 
-**VS Code (Wokwi extension).** Build with arduino-cli as above (output in
-`build/firmware`), then run *Wokwi: Start Simulator*. `wokwi.toml` and
-`diagram.json` are in the repository root.
+For the Wokwi VS Code extension, open the repository after building and
+run **Wokwi: Start Simulator**. The portable directory in `build/wokwi/`
+includes the wiring, configuration and compiled firmware.
 
-## Tests
-
-```sh
-make test              # 103 host tests: scheduler, timing, kernel, framework, app logic
-make test SANITIZE=1   # same, with AddressSanitizer + UBSan (Linux/macOS)
-```
-The tests use a self-contained harness (`tests/test_harness.h`) and a
-simulated clock, with no real delays and no dependencies beyond a C++17
-compiler. Hardware behaviour is covered by
-[docs/manual-testing.md](docs/manual-testing.md).
-
-GitHub Actions (`.github/workflows/ci.yml`) runs the tests, with and without
-sanitizers, and builds the firmware with a pinned toolchain in three
-configurations: default, no monitor, and the flat Wokwi bundle. Warnings in
-Mini-OS code fail the build, and flash/SRAM usage is reported in the job
-summary.
+CI runs the host tests with and without sanitizers and builds both firmware
+variants. See [manual checks](docs/manual-testing.md) for device tests.
 
 ## Adding an application
 
-1. Create `sketch/src/apps/hello/hello.cpp`:
-   ```cpp
+1. Create `sketch/src/apps/hello/hello.c`:
+   ```c
    #include "../../drivers/display.h"
    #include "../../kernel/kernel.h"
    #include "../apps.h"
@@ -232,24 +215,24 @@ summary.
 
    static void onInput(InputEvent ev) { count += inputStep(ev); }
 
-   static void onRender() {
-     display_header(F("HELLO"));
+   static void onRender(void) {
+     display_header(PSTR("HELLO"));
      char text[12];
      snprintf_P(text, sizeof(text), PSTR("%d"), count);
-     u8g2.drawStr(2, 40, text);
+     u8g2_DrawStr(&u8g2, 2, 40, text);
    }
 
    static const char NAME[] OS_FLASH = "Hello";
    const AppDescriptor APP_HELLO OS_FLASH = {
-       NAME, nullptr, nullptr, nullptr, onInput, onRender, nullptr, 0, APP_FLAG_NONE,
+       NAME, NULL, NULL, NULL, onInput, onRender, NULL, 0, APP_FLAG_NONE,
    };
    ```
 2. Declare it in `sketch/src/apps/apps.h`: `extern const AppDescriptor APP_HELLO;`
-3. Add `&APP_HELLO,` to `APP_TABLE` in `sketch/src/apps/registry.cpp`.
+3. Add `&APP_HELLO,` to `APP_TABLE` in `sketch/src/apps/registry.c`.
 
 It appears in the launcher automatically. Put logic you want to unit-test in a
 `hello_logic.h` with no Arduino includes, as the other apps do. Watch the
-flash budget (91% used by default).
+flash budget (84% used by default).
 
 ## Known limitations
 
@@ -263,25 +246,20 @@ flash budget (91% used by default).
   durations have 4 µs resolution; the CPU figure is an estimate.
 * Stale-task-id detection wraps after 16 reuses of the same slot.
 * The stack-peak figure is a lower bound.
-* Flash is at 91%; the System Monitor can be compiled out to make room.
-* The repository-root `libraries .txt` (with a space) from the original
-  project is left untouched. Wokwi uses the `libraries.txt` that the
-  bundle script generates.
-
+* Flash is at 84%; the System Monitor can be compiled out to make room.
 Deferred by design: virtual file system, UI redesign, preemptive scheduling,
 other microcontrollers.
 
 ## Repository layout
 
 ```
-sketch/sketch.ino            entry point: HAL table, background tasks, loop()
+sketch/main.c                entry point: HAL table, background tasks, the main loop
 sketch/src/config.h          pins, constants, feature switches
 sketch/src/kernel/           kernel, scheduler, task.h, timing.h, platform.h
 sketch/src/framework/        app.h, app_manager
 sketch/src/drivers/          display, input, sysmem
 sketch/src/apps/             registry + one folder per app
 tests/                       host unit tests
-tools/make_wokwi_bundle.py   flat bundle for the Wokwi web editor
 docs/                        architecture, scheduler, benchmarks, manual tests
 diagram.json, wokwi.toml     Wokwi simulation
 ```

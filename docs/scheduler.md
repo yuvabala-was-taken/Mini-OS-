@@ -35,7 +35,7 @@ The cost:
 
 ## Task control block
 
-```cpp
+```c
 struct Task {            // 33 bytes on the AVR
   TaskFn fn;             // void (*)()
   const char* name;      // flash string
@@ -99,7 +99,7 @@ transition.
 
 ## The scheduling algorithm
 
-`Scheduler::runOnce()`:
+`scheduler_runOnce()`:
 
 1. Read `millis()`; close the CPU-utilisation window if 1 s has passed.
 2. Move every WAITING task whose deadline has been reached to READY.
@@ -109,7 +109,7 @@ transition.
 4. Apply the end-of-run transition and record statistics.
 
 At most one task runs per call, and every ready task runs before any task
-runs twice. `loop()` calls `runOnce()` continuously. A pass with nothing to
+runs twice. The main loop calls `runOnce()` continuously. A pass with nothing to
 run returns immediately.
 
 ### Periodic deadlines
@@ -120,7 +120,7 @@ does not accumulate into drift. If even `deadline + period` has already
 passed (the task missed whole periods, typically because a display frame
 took a long time), the missed runs are **skipped**. The grid is re-anchored
 at `now + period` instead of running the task several times back to back.
-(`timing::nextDeadline`, tested in `timing_tests.cpp`.)
+(`timing_nextDeadline`, tested in `timing_tests.c`.)
 
 ### Suspend and resume
 
@@ -192,7 +192,7 @@ It is not a hardware measurement: the AVR has no performance counters.
 
 ## Kernel tasks and app switching
 
-`kernel::begin()` registers the three essential tasks and launches the
+`kernel_begin()` registers the three essential tasks and launches the
 launcher (app 0). On every app switch, `AppManager` calls the kernel's hook
 with the new app's `updatePeriodMs`. The kernel sets the `app` task's period
 to that value (or 250 ms of no-op calls if the app has no `onUpdate`) and

@@ -77,39 +77,39 @@ TEST(clock_offset_stays_bounded) {
 
 TEST(stopwatch_start_pause_resume) {
   Stopwatch sw;
-  stopwatch_reset(sw, 1000);
-  CHECK_EQ(0u, stopwatch_elapsed(sw, 5000));  // not started
-  stopwatch_toggle(sw, 1000);                  // start
-  CHECK_EQ(2500u, stopwatch_elapsed(sw, 3500));
-  stopwatch_toggle(sw, 3500);  // pause
-  CHECK_EQ(2500u, stopwatch_elapsed(sw, 9999));
-  stopwatch_toggle(sw, 10000);  // resume
-  CHECK_EQ(3000u, stopwatch_elapsed(sw, 10500));
+  stopwatch_reset(&sw, 1000);
+  CHECK_EQ(0u, stopwatch_elapsed(&sw, 5000));  // not started
+  stopwatch_toggle(&sw, 1000);                  // start
+  CHECK_EQ(2500u, stopwatch_elapsed(&sw, 3500));
+  stopwatch_toggle(&sw, 3500);  // pause
+  CHECK_EQ(2500u, stopwatch_elapsed(&sw, 9999));
+  stopwatch_toggle(&sw, 10000);  // resume
+  CHECK_EQ(3000u, stopwatch_elapsed(&sw, 10500));
 }
 
 TEST(stopwatch_keeps_counting_in_background) {
   // No update calls at all between start and the next look: the time is
   // derived from timestamps, so an app in the background loses nothing.
   Stopwatch sw;
-  stopwatch_reset(sw, 0);
-  stopwatch_toggle(sw, 0);
-  CHECK_EQ(600000u, stopwatch_elapsed(sw, 600000));
+  stopwatch_reset(&sw, 0);
+  stopwatch_toggle(&sw, 0);
+  CHECK_EQ(600000u, stopwatch_elapsed(&sw, 600000));
 }
 
 TEST(stopwatch_across_millis_rollover) {
   Stopwatch sw;
-  stopwatch_reset(sw, 0);
-  stopwatch_toggle(sw, UINT32_MAX - 999u);
-  CHECK_EQ(3000u, stopwatch_elapsed(sw, 2000u));
+  stopwatch_reset(&sw, 0);
+  stopwatch_toggle(&sw, UINT32_MAX - 999u);
+  CHECK_EQ(3000u, stopwatch_elapsed(&sw, 2000u));
 }
 
 TEST(stopwatch_reset_clears_time) {
   Stopwatch sw;
-  stopwatch_reset(sw, 0);
-  stopwatch_toggle(sw, 0);
-  stopwatch_toggle(sw, 4000);
-  stopwatch_reset(sw, 5000);
-  CHECK_EQ(0u, stopwatch_elapsed(sw, 8000));
+  stopwatch_reset(&sw, 0);
+  stopwatch_toggle(&sw, 0);
+  stopwatch_toggle(&sw, 4000);
+  stopwatch_reset(&sw, 5000);
+  CHECK_EQ(0u, stopwatch_elapsed(&sw, 8000));
   CHECK(!sw.running);
 }
 

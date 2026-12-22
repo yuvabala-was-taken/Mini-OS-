@@ -8,9 +8,12 @@
 // The click sound on release is kept from the original sketch.
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include "../framework/app.h"
 
-void input_begin();
+void input_begin(void);
 
 // Returns the next pending event, or INPUT_NONE. Never blocks.
-InputEvent input_poll();
+InputEvent input_poll(void);

@@ -2,14 +2,18 @@
 // unit-tested on a desktop.
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include <stdint.h>
 
-enum CalcOp : uint8_t { CALC_ADD, CALC_SUB, CALC_MUL, CALC_DIV, CALC_OP_COUNT };
+typedef uint8_t CalcOp;
+enum { CALC_ADD, CALC_SUB, CALC_MUL, CALC_DIV, CALC_OP_COUNT };
 
 // Integer arithmetic on 32-bit longs, exactly as in the original sketch:
 // division truncates toward zero and division by zero yields 0. Overflow
 // wraps (two's complement on the AVR).
-inline int32_t calc_apply(int32_t a, uint8_t op, int32_t b) {
+static inline int32_t calc_apply(int32_t a, uint8_t op, int32_t b) {
   switch (op) {
     case CALC_ADD: return (int32_t)((uint32_t)a + (uint32_t)b);
     case CALC_SUB: return (int32_t)((uint32_t)a - (uint32_t)b);
@@ -23,6 +27,6 @@ inline int32_t calc_apply(int32_t a, uint8_t op, int32_t b) {
 }
 
 // Operator selection wraps in both directions (+ - * /).
-inline uint8_t calc_nextOp(uint8_t op, int8_t step) {
+static inline uint8_t calc_nextOp(uint8_t op, int8_t step) {
   return (uint8_t)((op + step + CALC_OP_COUNT) % CALC_OP_COUNT);
 }

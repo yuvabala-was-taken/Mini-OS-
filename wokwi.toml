@@ -1,8 +1,5 @@
-# Wokwi for VS Code / wokwi-cli: simulates the firmware built by arduino-cli.
-# Build first:
-#   arduino-cli compile -b arduino:avr:uno --output-dir build/firmware sketch
-# then run "Wokwi: Start Simulator" in VS Code (uses diagram.json).
+# Run make wokwi before starting the simulator.
 [wokwi]
 version = 1
-firmware = 'build/firmware/sketch.ino.hex'
-elf = 'build/firmware/sketch.ino.elf'
+firmware = 'build/firmware/minios.hex'
+elf = 'build/firmware/minios.elf'

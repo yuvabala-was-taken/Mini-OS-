@@ -4,52 +4,53 @@
 // both. That keeps it testable on a desktop.
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include <stdint.h>
 
 #include "app.h"
 
-class AppManager {
- public:
-  static const uint8_t MAX_APPS = 16;
-  static const uint8_t NO_APP = 0xFF;
+#define MAX_APPS (16)
+#define NO_APP (0xFF)
+typedef void (*SwitchHook)(uint8_t appId, uint16_t updatePeriodMs);
 
-  // Called after every switch, with the new app's update period, so the
-  // kernel can retime the task that drives onUpdate().
-  typedef void (*SwitchHook)(uint8_t appId, uint16_t updatePeriodMs);
+typedef struct {
+  const AppDescriptor* const* table_;
+  uint8_t count_;
+  uint8_t current_;
+  uint16_t initialized_;  // bit per app: onInit() has run
+  bool renderPending_;
+  SwitchHook hook_;
+} AppManager;
 
-  // table: array of pointers to descriptors. On the AVR both the array and
-  // the descriptors must be in flash (OS_FLASH).
-  // Returns false if count is 0 or larger than MAX_APPS.
-  bool begin(const AppDescriptor* const* table, uint8_t count, SwitchHook hook = nullptr);
+// Called after every switch, with the new app's update period, so the
+// kernel can retime the task that drives onUpdate().
 
-  uint8_t count() const { return count_; }
-  uint8_t current() const { return current_; }
-  bool isValid(uint8_t id) const { return id < count_; }
+// table: array of pointers to descriptors. On the AVR both the array and
+// the descriptors must be in flash (OS_FLASH).
+// Returns false if count is 0 or larger than MAX_APPS.
+bool manager_begin(AppManager* self, const AppDescriptor* const* table, uint8_t count, SwitchHook hook);
 
-  // Copies the descriptor out of flash. Returns false for an invalid id.
-  bool descriptor(uint8_t id, AppDescriptor& out) const;
-  const char* name(uint8_t id) const;  // flash string, or null
-  bool isHidden(uint8_t id) const;
+static inline uint8_t manager_count(AppManager* self) { return self->count_; }
+static inline uint8_t manager_current(AppManager* self) { return self->current_; }
+static inline bool manager_isValid(AppManager* self, uint8_t id) { return id < self->count_; }
 
-  // Switches the foreground app. Launching the current app again is a no-op
-  // that returns true. Returns false (and changes nothing) for invalid ids.
-  bool launch(uint8_t id);
+// Copies the descriptor out of flash. Returns false for an invalid id.
+bool manager_descriptor(AppManager* self, uint8_t id, AppDescriptor* out);
+const char* manager_name(AppManager* self, uint8_t id);  // flash string, or null
+bool manager_isHidden(AppManager* self, uint8_t id);
 
-  void dispatchInput(InputEvent ev);  // to the foreground app
-  void update(uint32_t nowMs);        // foreground onUpdate
-  void render();                      // foreground onRender (one page)
+// Switches the foreground app. Launching the current app again is a no-op
+// that returns true. Returns false (and changes nothing) for invalid ids.
+bool manager_launch(AppManager* self, uint8_t id);
 
-  // Redraw bookkeeping: launch() and dispatchInput() request a redraw
-  // automatically; apps request one after changing what is on screen.
-  void requestRender() { renderPending_ = true; }
-  bool renderPending() const { return renderPending_; }
-  void clearRenderRequest() { renderPending_ = false; }
+void manager_dispatchInput(AppManager* self, InputEvent ev);  // to the foreground app
+void manager_update(AppManager* self, uint32_t nowMs);        // foreground onUpdate
+void manager_render(AppManager* self);                      // foreground onRender (one page)
 
- private:
-  const AppDescriptor* const* table_ = nullptr;
-  uint8_t count_ = 0;
-  uint8_t current_ = NO_APP;
-  uint16_t initialized_ = 0;  // bit per app: onInit() has run
-  bool renderPending_ = false;
-  SwitchHook hook_ = nullptr;
-};
+// Redraw bookkeeping: launch() and dispatchInput() request a redraw
+// automatically; apps request one after changing what is on screen.
+static inline void manager_requestRender(AppManager* self) { self->renderPending_ = true; }
+static inline bool manager_renderPending(AppManager* self) { return self->renderPending_; }
+static inline void manager_clearRenderRequest(AppManager* self) { self->renderPending_ = false; }

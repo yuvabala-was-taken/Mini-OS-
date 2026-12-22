@@ -11,17 +11,17 @@
 static InputEvent queue[16];
 static int qHead = 0, qTail = 0;
 static void push(InputEvent ev) { queue[qTail++ % 16] = ev; }
-static InputEvent fakePoll() { return qHead == qTail ? INPUT_NONE : queue[qHead++ % 16]; }
+static InputEvent fakePoll(void) { return qHead == qTail ? INPUT_NONE : queue[qHead++ % 16]; }
 
 static int pagesDrawn = 0;
-static void fakeDrawFrame(void (*draw)()) {
+static void fakeDrawFrame(void (*draw)(void)) {
   for (int page = 0; page < 16; page++) {  // SH1107 128x128 has 16 pages
     draw();
     pagesDrawn++;
   }
 }
 
-static const KernelHal HAL = {fake::millis, fake::micros, fakePoll, fakeDrawFrame};
+static const KernelHal HAL = {millis, micros, fakePoll, fakeDrawFrame};
 
 // ------------------------------------------------------------- fake apps
 
@@ -31,37 +31,37 @@ static InputEvent appLastInput = INPUT_NONE;
 
 static void launcherInput(InputEvent ev) {
   launcherInputs++;
-  if (ev == INPUT_SELECT) kernel::launch(1);
+  if (ev == INPUT_SELECT) kernel_launch(1);
 }
-static void launcherRender() { launcherRenders++; }
+static void launcherRender(void) { launcherRenders++; }
 
-static void appStart() { appStarts++; }
-static void appExit() { appExits++; }
-static void appUpdate(uint32_t) { appUpdates++; }
+static void appStart(void) { appStarts++; }
+static void appExit(void) { appExits++; }
+static void appUpdate(uint32_t now) { (void)now; appUpdates++; }
 static void appInput(InputEvent ev) { appLastInput = ev; }
-static void appRender() { appRenders++; }
+static void appRender(void) { appRenders++; }
 
-static const AppDescriptor LAUNCHER = {"Launcher", nullptr, nullptr, nullptr, launcherInput,
-                                       launcherRender, nullptr, 0, APP_FLAG_HIDDEN};
-static const AppDescriptor TICKER = {"Ticker", nullptr, appStart, appUpdate, appInput,
+static const AppDescriptor LAUNCHER = {"Launcher", NULL, NULL, NULL, launcherInput,
+                                       launcherRender, NULL, 0, APP_FLAG_HIDDEN};
+static const AppDescriptor TICKER = {"Ticker", NULL, appStart, appUpdate, appInput,
                                      appRender, appExit, 20, APP_FLAG_NONE};
 static const AppDescriptor* const APPS[] = {&LAUNCHER, &TICKER};
 
-static void boot() {
-  fake::setTime(5000);
+static void boot(void) {
+  setTime(5000);
   qHead = qTail = 0;
   pagesDrawn = 0;
   launcherInputs = launcherRenders = 0;
   appStarts = appExits = appUpdates = appRenders = 0;
   appLastInput = INPUT_NONE;
-  CHECK(kernel::begin(HAL, APPS, 2));
+  CHECK(kernel_begin(HAL, APPS, 2));
 }
 
 // Simulates `ms` milliseconds of the main loop.
 static void run(uint32_t ms) {
   for (uint32_t i = 0; i < ms; i++) {
-    fake::advanceMs(1);
-    for (int pass = 0; pass < 8; pass++) kernel::runOnce();
+    advanceMs(1);
+    for (int pass = 0; pass < 8; pass++) kernel_runOnce();
   }
 }
 
@@ -69,42 +69,42 @@ static void run(uint32_t ms) {
 
 TEST(kernel_rejects_incomplete_hal) {
   KernelHal bad = HAL;
-  bad.drawFrame = nullptr;
-  CHECK(!kernel::begin(bad, APPS, 2));
+  bad.drawFrame = NULL;
+  CHECK(!kernel_begin(bad, APPS, 2));
 }
 
 TEST(kernel_rejects_empty_app_table) {
-  fake::setTime(0);
-  CHECK(!kernel::begin(HAL, APPS, 0));
+  setTime(0);
+  CHECK(!kernel_begin(HAL, APPS, 0));
 }
 
 TEST(kernel_boots_into_launcher_and_draws_it) {
   boot();
-  CHECK_EQ(kernel::LAUNCHER_APP, kernel::apps().current());
-  CHECK_EQ(3, kernel::scheduler().registeredCount());
+  CHECK_EQ(LAUNCHER_APP, manager_current(kernel_apps()));
+  CHECK_EQ(3, scheduler_registeredCount(kernel_scheduler()));
   run(20);
-  CHECK_EQ(1u, kernel::frameCount());
+  CHECK_EQ(1u, kernel_frameCount());
   CHECK_EQ(16, launcherRenders);  // one call per display page
 }
 
 TEST(kernel_system_tasks_are_essential) {
   boot();
-  Scheduler& s = kernel::scheduler();
-  CHECK_EQ(SCHED_PROTECTED, s.suspend(kernel::inputTask()));
-  CHECK_EQ(SCHED_PROTECTED, s.suspend(kernel::appTask()));
-  CHECK_EQ(SCHED_PROTECTED, s.suspend(kernel::displayTask()));
-  CHECK_EQ(SCHED_PROTECTED, s.terminate(kernel::displayTask()));
+  Scheduler* s = kernel_scheduler();
+  CHECK_EQ(SCHED_PROTECTED, scheduler_suspend(s, kernel_inputTask()));
+  CHECK_EQ(SCHED_PROTECTED, scheduler_suspend(s, kernel_appTask()));
+  CHECK_EQ(SCHED_PROTECTED, scheduler_suspend(s, kernel_displayTask()));
+  CHECK_EQ(SCHED_PROTECTED, scheduler_terminate(s, kernel_displayTask()));
 }
 
 TEST(kernel_redraws_only_when_requested) {
   boot();
   run(50);
-  uint32_t frames = kernel::frameCount();
+  uint32_t frames = kernel_frameCount();
   run(500);  // launcher has no onUpdate and nothing happens
-  CHECK_EQ(frames, kernel::frameCount());
-  kernel::requestRender();
+  CHECK_EQ(frames, kernel_frameCount());
+  kernel_requestRender();
   run(20);
-  CHECK_EQ(frames + 1, kernel::frameCount());
+  CHECK_EQ(frames + 1, kernel_frameCount());
 }
 
 TEST(kernel_input_reaches_foreground_app) {
@@ -118,14 +118,14 @@ TEST(kernel_launch_via_select_then_back) {
   boot();
   push(INPUT_SELECT);  // launcher launches app 1
   run(10);
-  CHECK_EQ(1, kernel::apps().current());
+  CHECK_EQ(1, manager_current(kernel_apps()));
   CHECK_EQ(1, appStarts);
   push(INPUT_LEFT);
   run(10);
   CHECK_EQ(INPUT_LEFT, appLastInput);
   push(INPUT_BACK);  // long press: global back
   run(10);
-  CHECK_EQ(kernel::LAUNCHER_APP, kernel::apps().current());
+  CHECK_EQ(LAUNCHER_APP, manager_current(kernel_apps()));
   CHECK_EQ(1, appExits);
 }
 
@@ -133,13 +133,13 @@ TEST(kernel_back_on_launcher_is_ignored) {
   boot();
   push(INPUT_BACK);
   run(10);
-  CHECK_EQ(kernel::LAUNCHER_APP, kernel::apps().current());
+  CHECK_EQ(LAUNCHER_APP, manager_current(kernel_apps()));
   CHECK_EQ(0, launcherInputs);  // BACK is never forwarded to apps
 }
 
 TEST(kernel_back_is_not_forwarded_to_app) {
   boot();
-  kernel::launch(1);
+  kernel_launch(1);
   push(INPUT_BACK);
   run(10);
   CHECK_EQ(INPUT_NONE, appLastInput);
@@ -147,7 +147,7 @@ TEST(kernel_back_is_not_forwarded_to_app) {
 
 TEST(kernel_app_updates_follow_app_period) {
   boot();
-  kernel::launch(1);  // update period 20 ms
+  kernel_launch(1);  // update period 20 ms
   run(200);
   // First update right after the switch, then every 20 ms.
   CHECK(appUpdates >= 10 && appUpdates <= 11);
@@ -155,9 +155,9 @@ TEST(kernel_app_updates_follow_app_period) {
 
 TEST(kernel_background_app_gets_no_updates) {
   boot();
-  kernel::launch(1);
+  kernel_launch(1);
   run(100);
-  kernel::launch(kernel::LAUNCHER_APP);
+  kernel_launch(LAUNCHER_APP);
   int before = appUpdates;
   run(500);
   CHECK_EQ(before, appUpdates);
@@ -165,7 +165,7 @@ TEST(kernel_background_app_gets_no_updates) {
 
 TEST(kernel_handles_burst_of_events) {
   boot();
-  kernel::launch(1);
+  kernel_launch(1);
   for (int i = 0; i < 6; i++) push(INPUT_RIGHT);
   push(INPUT_SELECT);
   run(20);
@@ -175,13 +175,13 @@ TEST(kernel_handles_burst_of_events) {
 TEST(kernel_uptime) {
   boot();
   run(1234);
-  CHECK_EQ(1234u, kernel::uptimeMs());
+  CHECK_EQ(1234u, kernel_uptimeMs());
 }
 
 TEST(kernel_uptime_across_millis_rollover) {
   qHead = qTail = 0;
-  fake::setTime(UINT32_MAX - 99u);
-  CHECK(kernel::begin(HAL, APPS, 2));
+  setTime(UINT32_MAX - 99u);
+  CHECK(kernel_begin(HAL, APPS, 2));
   run(300);
-  CHECK_EQ(300u, kernel::uptimeMs());
+  CHECK_EQ(300u, kernel_uptimeMs());
 }

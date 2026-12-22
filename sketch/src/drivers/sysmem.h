@@ -26,14 +26,17 @@
 //   neverUsed    free bytes the stack has never reached (= headroom left).
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include <stdint.h>
 
-void sysmem_sample();  // updates the cached figures (scan takes ~0.3 ms)
+void sysmem_sample(void);  // updates the cached figures (scan takes ~0.3 ms)
 
-uint16_t sysmem_staticBytes();
-uint16_t sysmem_heapBytes();
-uint16_t sysmem_freeNow();     // cached by sysmem_sample()
-uint16_t sysmem_stackPeak();   // cached by sysmem_sample()
-uint16_t sysmem_neverUsed();   // cached by sysmem_sample()
-uint32_t sysmem_sampledAtMs();
-uint16_t sysmem_totalBytes();  // 2048 on the Uno
+uint16_t sysmem_staticBytes(void);
+uint16_t sysmem_heapBytes(void);
+uint16_t sysmem_freeNow(void);     // cached by sysmem_sample()
+uint16_t sysmem_stackPeak(void);   // cached by sysmem_sample()
+uint16_t sysmem_neverUsed(void);   // cached by sysmem_sample()
+uint32_t sysmem_sampledAtMs(void);
+uint16_t sysmem_totalBytes(void);  // 2048 on the Uno

@@ -6,21 +6,25 @@
 // an Uno has, so page mode is a hard requirement, not a style choice.
 #pragma once
 
-#include <Arduino.h>
-#include <U8g2lib.h>
+#include <stdbool.h>
+#include <stddef.h>
 
-extern U8G2_SH1107_128X128_1_HW_I2C u8g2;
+#include "board.h"
+#include <u8g2.h>
+#include <stdio.h>
 
-typedef void (*DrawFn)();
+extern u8g2_t u8g2;
 
-void display_begin();
+typedef void (*DrawFn)(void);
+
+void display_begin(void);
 
 // Draws one full frame by running draw() once per page. This blocks until the
 // frame has been sent over I2C (tens of milliseconds).
 void display_frame(DrawFn draw);
 
-// Text helpers. Strings passed with F("...") stay in flash instead of being
+// Text helpers. Strings passed with PSTR("...") stay in flash instead of being
 // copied into SRAM at boot.
-void display_text(int x, int y, const __FlashStringHelper* text);
-void display_header(const __FlashStringHelper* title);
+void display_text(int x, int y, const char* text);
+void display_header(const char* title);
 void display_row(int y, const char* text, bool selected);

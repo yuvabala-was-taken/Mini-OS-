@@ -1,6 +1,6 @@
 # Architecture
 
-Mini-OS is layered so that everything above the drivers is plain C++ with
+Mini-OS is layered so that everything above the drivers is C11 with
 no Arduino dependency. That is what makes the kernel, scheduler and
 application framework testable on a desktop computer.
 
@@ -20,7 +20,7 @@ application framework testable on a desktop computer.
  │  scheduler  cooperative round-robin, task table, statistics, CPU est. │
  │  task.h / timing.h / platform.h                                       │
  ├──────────────────────────── KernelHal ────────────────────────────────┤
- │ Drivers (src/drivers)                         ── Arduino / AVR only ─ │
+ │ Drivers (src/drivers)                         ── AVR           only ─ │
  │  display (U8g2 SH1107, page mode)  input (KY-040 ISR + button)        │
  │  sysmem (SRAM figures, stack painting)                                │
  ├───────────────────────────────────────────────────────────────────────┤
@@ -28,19 +28,19 @@ application framework testable on a desktop computer.
  └───────────────────────────────────────────────────────────────────────┘
 ```
 
-`sketch/sketch.ino` is only glue: it fills the `KernelHal` table with the
-driver functions, calls `kernel::begin()`, registers the board's background
-tasks and calls `kernel::runOnce()` from `loop()`.
+`sketch/main.c` is only glue: it fills the `KernelHal` table with the
+driver functions, calls `kernel_begin()`, registers the board's background
+tasks and calls `kernel_runOnce()` from the main loop.
 
 ## The hardware boundary
 
-```cpp
-struct KernelHal {
-  uint32_t (*millis)();
-  uint32_t (*micros)();
-  InputEvent (*pollInput)();           // next event or INPUT_NONE
-  void (*drawFrame)(void (*draw)());   // run draw() once per display page
-};
+```c
+typedef struct {
+  uint32_t (*millis)(void);
+  uint32_t (*micros)(void);
+  InputEvent (*pollInput)(void);           // next event or INPUT_NONE
+  void (*drawFrame)(void (*draw)(void));   // run draw() once per display page
+} KernelHal;
 ```
 
 On the Uno these point at `millis`, `micros`, `input_poll` and
@@ -95,25 +95,19 @@ draw function once per 8-pixel-high page (16 times per frame). Consequences:
   milliseconds, dominated by the I2C transfer). This is the largest
   latency in the system; see [scheduler.md](scheduler.md).
 * Frames are drawn only when something requested one (input, an app's
-  `kernel::requestRender()`, an app switch), not on every loop pass as in
+  `kernel_requestRender()`, an app switch), not on every loop pass as in
   the original sketch.
 
 ## Source layout
 
 ```
 sketch/
-  sketch.ino              glue: HAL table, background tasks, loop()
+  main.c                  glue: HAL table, background tasks, the main loop
   src/config.h            pins, timing constants, feature switches
   src/kernel/             kernel.*, scheduler.*, task.h, timing.h, platform.h
   src/framework/          app.h, app_manager.*
   src/drivers/            display.*, input.*, sysmem.*
-  src/apps/               apps.h, registry.cpp, one folder per app
+  src/apps/               apps.h, registry.c, one folder per app
 tests/                    host unit tests + harness
-tools/make_wokwi_bundle.py
 docs/
 ```
-
-The sketch lives in `sketch/` because the Arduino IDE and arduino-cli
-require the folder name to match the `.ino` name. The original repository
-had `sketch.ino` in a folder named `Mini-OS-`, which arduino-cli refuses
-to open ("main file missing from sketch").
